@@ -9,12 +9,12 @@ import { PublicShell } from "@/components/layout/PublicShell";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 import { useAuth } from "@/context/AuthContext";
 import { authClient } from "@/lib/auth-client";
-import { getRoleDashboardPath } from "@/lib/utils";
+import { getRoleDashboardPath, sanitizeRedirectPath } from "@/lib/utils";
 
 function RegisterFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get("redirect");
+  const redirectTarget = sanitizeRedirectPath(searchParams.get("redirect"));
   const { user, isAuthenticated, isLoading, refreshUser } = useAuth();
 
   const [name, setName] = useState("");

@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { UserRole } from "@/types";
+export { getRoleDashboardPath, sanitizeRedirectPath } from "./redirect";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -24,16 +24,4 @@ export function formatDate(value?: string | Date | null): string {
     month: "short",
     day: "numeric",
   }).format(date);
-}
-
-export function getRoleDashboardPath(role?: UserRole | string): string {
-  switch (role) {
-    case "admin":
-      return "/dashboard/admin";
-    case "seller":
-      return "/dashboard/seller";
-    case "buyer":
-    default:
-      return "/dashboard/buyer";
-  }
 }
