@@ -39,6 +39,11 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_your_stripe_publishable_key
 ```
 
+### Deployment Architecture Note (Cookies & CORS)
+- Better Auth relies on HTTP-only session cookies to mint short-lived client JWTs via `/api/auth/token`.
+- Deploying the Next.js client and Express server on **unrelated root domains** (e.g., `*.vercel.app` + `*.onrender.com`) subjects cookies to third-party cookie restrictions in browsers like Safari/Brave.
+- For best production reliability, deploy client and server under a shared root domain (`app.yourdomain.com` + `api.yourdomain.com`) or behind a same-origin reverse proxy while keeping Stripe webhooks pointed directly at the Express backend (`/api/orders/webhook`).
+
 ---
 
 ## Getting Started

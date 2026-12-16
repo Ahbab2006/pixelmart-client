@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthJwtToken } from "./auth-client";
+import { API_BASE_URL, clearCachedJwt, getAuthJwtToken } from "./auth-client";
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -15,7 +15,8 @@ interface ApiFetchOptions extends RequestInit {
 
 export async function apiFetch<T>(
   path: string,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions = {},
+  _retried = false
 ): Promise<T> {
   const { requireAuth = false, headers: customHeaders, body, ...rest } = options;
 
@@ -24,7 +25,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const token = await getAuthJwtToken();
+  const token = await getAuthJwtToken(_retried);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   } else if (requireAuth) {
@@ -38,12 +39,23 @@ export async function apiFetch<T>(
     credentials: "include",
   });
 
+  if (response.status === 401 && token && !_retried) {
+    clearCachedJwt();
+    const freshToken = await getAuthJwtToken(true);
+    if (freshToken) {
+      return apiFetch<T>(path, options, true);
+    }
+  }
+
   const contentType = response.headers.get("content-type") || "";
   const data = contentType.includes("application/json")
     ? ((await response.json()) as { success?: boolean; message?: string; data?: unknown })
     : null;
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearCachedJwt();
+    }
     throw new ApiError(
       data?.message || `Request failed with status ${response.status}`,
       response.status
@@ -56,9 +68,10 @@ export async function apiFetch<T>(
 export async function downloadPurchasedAsset(
   orderId: string,
   productId: string,
-  fallbackFileName: string
+  fallbackFileName: string,
+  _retried = false
 ): Promise<void> {
-  const token = await getAuthJwtToken();
+  const token = await getAuthJwtToken(_retried);
   const headers = new Headers();
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
@@ -72,6 +85,14 @@ export async function downloadPurchasedAsset(
       credentials: "include",
     }
   );
+
+  if (response.status === 401 && token && !_retried) {
+    clearCachedJwt();
+    const freshToken = await getAuthJwtToken(true);
+    if (freshToken) {
+      return downloadPurchasedAsset(orderId, productId, fallbackFileName, true);
+    }
+  }
 
   if (!response.ok) {
     const errJson = await response.json().catch(() => null);
