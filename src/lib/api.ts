@@ -1,0 +1,97 @@
+import { API_BASE_URL, getAuthJwtToken } from "./auth-client";
+
+export class ApiError extends Error {
+  public readonly status: number;
+
+  constructor(message: string, status = 500) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface ApiFetchOptions extends RequestInit {
+  requireAuth?: boolean;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {}
+): Promise<T> {
+  const { requireAuth = false, headers: customHeaders, body, ...rest } = options;
+
+  const headers = new Headers(customHeaders);
+  if (!(body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const token = await getAuthJwtToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  } else if (requireAuth) {
+    throw new ApiError("Authentication required. Please log in.", 401);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...rest,
+    headers,
+    body,
+    credentials: "include",
+  });
+
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? ((await response.json()) as { success?: boolean; message?: string; data?: unknown })
+    : null;
+
+  if (!response.ok) {
+    throw new ApiError(
+      data?.message || `Request failed with status ${response.status}`,
+      response.status
+    );
+  }
+
+  return data as T;
+}
+
+export async function downloadPurchasedAsset(
+  orderId: string,
+  productId: string,
+  fallbackFileName: string
+): Promise<void> {
+  const token = await getAuthJwtToken();
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/orders/${orderId}/download/${productId}`,
+    {
+      method: "GET",
+      headers,
+      credentials: "include",
+    }
+  );
+
+  if (!response.ok) {
+    const errJson = await response.json().catch(() => null);
+    throw new ApiError(
+      errJson?.message || "Failed to download digital file.",
+      response.status
+    );
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fileName = match?.[1] || fallbackFileName || "pixelmart-asset";
+
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+}
