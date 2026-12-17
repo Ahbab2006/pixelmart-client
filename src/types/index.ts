@@ -255,3 +255,24 @@ export interface SellerSaleItem {
   commissionAmount: number;
   netEarnings: number;
 }
+
+export interface AiHighlight {
+  label: string;
+  value: string;
+  note?: string;
+}
+
+export interface AiRecommendationItem {
+  reason: string;
+  product: Product;
+}
+
+export interface AiAssistantResult {
+  role: UserRole;
+  timezone: string;
+  dateLabel: string;
+  answer: string;
+  highlights: AiHighlight[];
+  recommendations: AiRecommendationItem[];
+  limitations: string[];
+}

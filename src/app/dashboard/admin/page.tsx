@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/layout/DashboardShell";
+import { AiAssistantPanel } from "@/components/marketplace/AiAssistantPanel";
 import { Card, EmptyState, PageLoader } from "@/components/ui/primitives";
 import { apiFetch, ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
@@ -220,6 +221,8 @@ export default function AdminOverviewPage() {
               </div>
             )}
           </Card>
+
+          <AiAssistantPanel />
         </div>
       )}
     </DashboardShell>

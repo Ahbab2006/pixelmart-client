@@ -14,6 +14,7 @@ import {
 import { DollarSign, Package, PlusCircle, Star, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/layout/DashboardShell";
+import { AiAssistantPanel } from "@/components/marketplace/AiAssistantPanel";
 import { Badge, Button, Card, EmptyState, PageLoader } from "@/components/ui/primitives";
 import { apiFetch, ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
@@ -185,6 +186,8 @@ export default function SellerOverviewPage() {
               )}
             </Card>
           </div>
+
+          <AiAssistantPanel />
         </div>
       )}
     </DashboardShell>

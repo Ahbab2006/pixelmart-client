@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { DollarSign, Download, Package, ShoppingBag, Star } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/layout/DashboardShell";
+import { AiAssistantPanel } from "@/components/marketplace/AiAssistantPanel";
 import { Badge, Button, Card, EmptyState, PageLoader } from "@/components/ui/primitives";
 import { apiFetch, ApiError, downloadPurchasedAsset } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -197,6 +198,8 @@ export default function BuyerOverviewPage() {
               )}
             </Card>
           </div>
+
+          <AiAssistantPanel />
         </div>
       )}
     </DashboardShell>
