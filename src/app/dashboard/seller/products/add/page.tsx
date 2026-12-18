@@ -1,12 +1,19 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { FileUp, UploadCloud } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { AlertCircle, FileUp, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { Button, Card, Input, Select, Textarea } from "@/components/ui/primitives";
 import { apiFetch, ApiError } from "@/lib/api";
+import {
+  ALLOWED_PRODUCT_ACCEPT,
+  ALLOWED_PRODUCT_EXTENSIONS,
+  MAX_UPLOAD_MB,
+  formatUploadFileSize,
+  validateDigitalAssetFile,
+} from "@/lib/upload-validation";
 import type { Category } from "@/types";
 
 export default function SellerAddProductPage() {
@@ -23,6 +30,7 @@ export default function SellerAddProductPage() {
   const [discountPrice, setDiscountPrice] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [digitalFile, setDigitalFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -34,16 +42,35 @@ export default function SellerAddProductPage() {
       .catch(() => {});
   }, []);
 
-  const formatBytes = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0] ?? null;
+    if (!selected) {
+      setDigitalFile(null);
+      setFileError(null);
+      return;
+    }
+
+    const validationError = validateDigitalAssetFile(selected, { required: false });
+    if (validationError) {
+      setDigitalFile(null);
+      setFileError(validationError);
+      toast.error(validationError);
+      e.target.value = "";
+      return;
+    }
+
+    setDigitalFile(selected);
+    setFileError(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!digitalFile) {
-      toast.error("Please select a private digital product file to upload.");
+    const validationError = validateDigitalAssetFile(digitalFile, { required: true });
+    if (validationError || !digitalFile) {
+      const message =
+        validationError || "Please select a private digital product file to upload.";
+      setFileError(message);
+      toast.error(message);
       return;
     }
 
@@ -228,18 +255,28 @@ export default function SellerAddProductPage() {
                 Upload Private Digital Product File
               </span>
               <span className="mt-1 text-xs text-slate-500">
-                Permitted: .zip, .pdf, .fig, .sketch, .psd, .ai, .svg, .pptx, .docx, .epub, .json
-                (stored privately, max 50MB)
+                Permitted: {ALLOWED_PRODUCT_EXTENSIONS.join(", ")} (stored privately, max{" "}
+                {MAX_UPLOAD_MB} MB)
               </span>
               <input
                 type="file"
                 className="sr-only"
-                accept=".zip,.pdf,.fig,.sketch,.psd,.ai,.svg,.pptx,.docx,.epub,.json,.gz"
-                onChange={(e) => setDigitalFile(e.target.files?.[0] ?? null)}
+                accept={ALLOWED_PRODUCT_ACCEPT}
+                onChange={handleFileSelect}
               />
             </label>
 
-            {digitalFile && (
+            {fileError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{fileError}</span>
+              </div>
+            )}
+
+            {digitalFile && !fileError && (
               <div className="mt-4 flex items-center justify-between rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-xs">
                 <span className="flex items-center gap-2 font-semibold text-slate-900">
                   <FileUp className="h-4 w-4 text-indigo-600" />
@@ -247,7 +284,7 @@ export default function SellerAddProductPage() {
                 </span>
                 <span className="text-slate-600">
                   {digitalFile.name.split(".").pop()?.toUpperCase()} •{" "}
-                  {formatBytes(digitalFile.size)}
+                  {formatUploadFileSize(digitalFile.size)}
                 </span>
               </div>
             )}

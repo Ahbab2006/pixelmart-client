@@ -2,12 +2,20 @@
 
 import { jwtClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { BROWSER_API_BASE_PATH, buildBrowserApiUrl } from "./api-config";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:5000";
+export const API_BASE_URL = BROWSER_API_BASE_PATH;
+
+function resolveAuthClientBaseUrl(): string | undefined {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
+  return undefined;
+}
 
 export const authClient = createAuthClient({
-  baseURL: API_BASE_URL,
+  baseURL: resolveAuthClientBaseUrl(),
+  basePath: "/api/auth",
   fetchOptions: {
     credentials: "include",
   },
@@ -26,7 +34,7 @@ export async function getAuthJwtToken(forceRefresh = false): Promise<string | nu
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/token`, {
+    const response = await fetch(buildBrowserApiUrl("/api/auth/token"), {
       method: "GET",
       credentials: "include",
     });

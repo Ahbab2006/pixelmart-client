@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
   Edit3,
   Eye,
+  FileUp,
   Package,
   PlusCircle,
   Trash2,
+  UploadCloud,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +25,13 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import { apiFetch, ApiError } from "@/lib/api";
+import {
+  ALLOWED_PRODUCT_ACCEPT,
+  ALLOWED_PRODUCT_EXTENSIONS,
+  MAX_UPLOAD_MB,
+  formatUploadFileSize,
+  validateDigitalAssetFile,
+} from "@/lib/upload-validation";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { Product } from "@/types";
 
@@ -36,6 +45,8 @@ export default function SellerProductsPage() {
   const [editFullDesc, setEditFullDesc] = useState("");
   const [editRegularPrice, setEditRegularPrice] = useState("");
   const [editDiscountPrice, setEditDiscountPrice] = useState("");
+  const [editDigitalFile, setEditDigitalFile] = useState<File | null>(null);
+  const [editFileError, setEditFileError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const loadProducts = useCallback(async () => {
@@ -67,11 +78,44 @@ export default function SellerProductsPage() {
     setEditDiscountPrice(
       product.discountPrice ? String(product.discountPrice) : ""
     );
+    setEditDigitalFile(null);
+    setEditFileError(null);
+  };
+
+  const handleEditFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0] ?? null;
+    if (!selected) {
+      setEditDigitalFile(null);
+      setEditFileError(null);
+      return;
+    }
+
+    const validationError = validateDigitalAssetFile(selected, { required: false });
+    if (validationError) {
+      setEditDigitalFile(null);
+      setEditFileError(validationError);
+      toast.error(validationError);
+      e.target.value = "";
+      return;
+    }
+
+    setEditDigitalFile(selected);
+    setEditFileError(null);
   };
 
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    if (editDigitalFile) {
+      const validationError = validateDigitalAssetFile(editDigitalFile, {
+        required: false,
+      });
+      if (validationError) {
+        setEditFileError(validationError);
+        toast.error(validationError);
+        return;
+      }
+    }
     setSaving(true);
     try {
       const formData = new FormData();
@@ -80,6 +124,9 @@ export default function SellerProductsPage() {
       formData.append("fullDescription", editFullDesc);
       formData.append("regularPrice", editRegularPrice);
       formData.append("discountPrice", editDiscountPrice);
+      if (editDigitalFile) {
+        formData.append("digitalFile", editDigitalFile);
+      }
 
       await apiFetch(`/api/seller/products/${editing._id}`, {
         method: "PATCH",
@@ -228,7 +275,7 @@ export default function SellerProductsPage() {
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <Card className="w-full max-w-xl p-6">
+          <Card className="max-h-[90vh] w-full max-w-xl overflow-y-auto p-6">
             <div className="flex items-center justify-between border-b border-stone-200 pb-4">
               <h2 className="text-lg font-bold text-slate-950">Update Product</h2>
               <button
@@ -296,6 +343,48 @@ export default function SellerProductsPage() {
                     value={editDiscountPrice}
                     onChange={(e) => setEditDiscountPrice(e.target.value)}
                   />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                  Replace Private Digital File (Optional, max {MAX_UPLOAD_MB} MB)
+                </label>
+                <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4">
+                  <label className="flex cursor-pointer flex-col items-center justify-center text-center">
+                    <UploadCloud className="h-6 w-6 text-indigo-600" />
+                    <span className="mt-1.5 text-xs font-semibold text-slate-900">
+                      Choose replacement file ({editing.fileName})
+                    </span>
+                    <span className="mt-1 text-[11px] text-slate-500">
+                      Permitted: {ALLOWED_PRODUCT_EXTENSIONS.join(", ")} (max {MAX_UPLOAD_MB} MB)
+                    </span>
+                    <input
+                      type="file"
+                      className="sr-only"
+                      accept={ALLOWED_PRODUCT_ACCEPT}
+                      onChange={handleEditFileSelect}
+                    />
+                  </label>
+                  {editFileError && (
+                    <div
+                      role="alert"
+                      className="mt-3 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+                    >
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{editFileError}</span>
+                    </div>
+                  )}
+                  {editDigitalFile && !editFileError && (
+                    <div className="mt-3 flex items-center justify-between rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs">
+                      <span className="flex items-center gap-2 font-semibold text-slate-900">
+                        <FileUp className="h-4 w-4 text-indigo-600" />
+                        {editDigitalFile.name}
+                      </span>
+                      <span className="text-slate-600">
+                        {formatUploadFileSize(editDigitalFile.size)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
               <p className="text-xs text-amber-700">

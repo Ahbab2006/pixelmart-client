@@ -1,4 +1,27 @@
-import { API_BASE_URL, clearCachedJwt, getAuthJwtToken } from "./auth-client";
+import { buildBrowserApiUrl } from "./api-config";
+import { clearCachedJwt, getAuthJwtToken } from "./auth-client";
+
+export function getDefaultHttpErrorMessage(
+  status: number,
+  fallbackMessage?: string
+): string {
+  switch (status) {
+    case 401:
+      return "Authentication required. Please log in again.";
+    case 403:
+      return "You do not have permission to perform this action.";
+    case 404:
+      return "The requested resource was not found.";
+    case 409:
+      return "This request conflicts with an existing record.";
+    case 413:
+      return "Upload exceeds the 4 MB request size limit. Please choose a smaller file.";
+    case 503:
+      return "Service is temporarily unavailable. Please try again in a moment.";
+    default:
+      return fallbackMessage || `Request failed with status ${status}`;
+  }
+}
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -32,7 +55,7 @@ export async function apiFetch<T>(
     throw new ApiError("Authentication required. Please log in.", 401);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildBrowserApiUrl(path), {
     ...rest,
     headers,
     body,
@@ -57,7 +80,7 @@ export async function apiFetch<T>(
       clearCachedJwt();
     }
     throw new ApiError(
-      data?.message || `Request failed with status ${response.status}`,
+      data?.message || getDefaultHttpErrorMessage(response.status),
       response.status
     );
   }
@@ -78,7 +101,7 @@ export async function downloadPurchasedAsset(
   }
 
   const response = await fetch(
-    `${API_BASE_URL}/api/orders/${orderId}/download/${productId}`,
+    buildBrowserApiUrl(`/api/orders/${orderId}/download/${productId}`),
     {
       method: "GET",
       headers,
@@ -97,7 +120,8 @@ export async function downloadPurchasedAsset(
   if (!response.ok) {
     const errJson = await response.json().catch(() => null);
     throw new ApiError(
-      errJson?.message || "Failed to download digital file.",
+      errJson?.message ||
+        getDefaultHttpErrorMessage(response.status, "Failed to download digital file."),
       response.status
     );
   }

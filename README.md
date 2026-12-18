@@ -34,15 +34,16 @@
 Copy `.env.example` to `.env.local` and configure:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:5000
+BACKEND_URL=http://localhost:5000
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_your_stripe_publishable_key
 ```
 
-### Deployment Architecture Note (Cookies & CORS)
-- Better Auth relies on HTTP-only session cookies to mint short-lived client JWTs via `/api/auth/token`.
-- Deploying the Next.js client and Express server on **unrelated root domains** (e.g., `*.vercel.app` + `*.onrender.com`) subjects cookies to third-party cookie restrictions in browsers like Safari/Brave.
-- For best production reliability, deploy client and server under a shared root domain (`app.yourdomain.com` + `api.yourdomain.com`) or behind a same-origin reverse proxy while keeping Stripe webhooks pointed directly at the Express backend (`/api/orders/webhook`).
+### Deployment Architecture Note (Same-Origin Proxy, Cookies & Uploads)
+- Browser API requests and Better Auth calls use same-origin `/api/*` paths, which Next.js `rewrites()` proxies server-side to `BACKEND_URL` (`/api/:path*` -> `${BACKEND_URL}/api/:path*`).
+- Better Auth relies on HTTP-only session cookies to mint short-lived client JWTs via `/api/auth/token`. Serving `/api/*` through the Next.js same-origin rewrite keeps session cookies first-party on the frontend domain, avoiding cross-site cookie blocking while keeping Stripe webhooks pointed directly at the Express backend (`/api/orders/webhook`).
+- On Vercel, set `BACKEND_URL` to your deployed Express backend URL (`https://<backend-vercel-domain>`) and redeploy so Next.js generates the production rewrite rules.
+- Seller digital asset uploads are capped at **4 MB** (`MAX_UPLOAD_MB=4`) to remain beneath Vercel's 4.5 MB request payload limit.
 
 ---
 

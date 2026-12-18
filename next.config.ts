@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { buildApiRewriteRules } from "./src/lib/api-config";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -11,6 +12,9 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   images: {
     unoptimized: true,
+  },
+  async rewrites() {
+    return buildApiRewriteRules(process.env.BACKEND_URL, process.env.NODE_ENV);
   },
   turbopack: {
     root: path.resolve(import.meta.dirname),
