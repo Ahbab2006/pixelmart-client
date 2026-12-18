@@ -99,6 +99,14 @@ export interface Review {
   updatedAt: string;
 }
 
+export interface BuyerReviewSummary {
+  _id: string;
+  rating: number;
+  comment: string;
+  isRemoved: boolean;
+  moderationReason?: string;
+}
+
 export interface OrderItem {
   productId: string;
   title: string;
@@ -115,6 +123,9 @@ export interface OrderItem {
   sellerNetAmount: number;
   downloadCount: number;
   lastDownloadedAt?: string | null;
+  canReview?: boolean;
+  canEditReview?: boolean;
+  existingReview?: BuyerReviewSummary | null;
 }
 
 export interface PaymentSummary {

@@ -1,30 +1,63 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Download, Eye, ShoppingBag, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Download, Edit3, Eye, ShoppingBag, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/layout/DashboardShell";
+import { ReviewComposerModal } from "@/components/marketplace/ReviewComposer";
 import { Badge, Button, Card, EmptyState, PageLoader } from "@/components/ui/primitives";
 import { apiFetch, ApiError, downloadPurchasedAsset } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import type { Order, PaymentSummary } from "@/types";
+import type { BuyerReviewSummary, Order, OrderItem, PaymentSummary } from "@/types";
+
+interface ReviewModalTarget {
+  productId: string;
+  productTitle: string;
+  existingReview: BuyerReviewSummary | null;
+}
 
 export default function BuyerPurchasesPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ReviewModalTarget | null>(null);
+
+  const fetchOrders = useCallback(async () => {
+    const res = await apiFetch<{ success: boolean; data: Order[] }>(
+      "/api/orders/my-purchases",
+      { requireAuth: true }
+    );
+    return res.data;
+  }, []);
 
   useEffect(() => {
-    apiFetch<{ success: boolean; data: Order[] }>("/api/orders/my-purchases", {
-      requireAuth: true,
-    })
-      .then((res) => setOrders(res.data))
-      .catch((err) =>
-        toast.error(err instanceof ApiError ? err.message : "Failed to load orders.")
-      )
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    fetchOrders()
+      .then((data) => {
+        if (active) setOrders(data);
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err instanceof ApiError ? err.message : "Failed to load orders.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchOrders]);
+
+  const reloadOrders = async () => {
+    try {
+      const data = await fetchOrders();
+      setOrders(data);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to refresh orders.");
+    }
+  };
 
   const handleDownload = async (orderId: string, productId: string, title: string) => {
     try {
@@ -35,11 +68,23 @@ export default function BuyerPurchasesPage() {
     }
   };
 
+  const openReviewModal = (item: OrderItem) => {
+    setReviewTarget({
+      productId: item.productId,
+      productTitle: item.title,
+      existingReview: item.canEditReview ? item.existingReview ?? null : null,
+    });
+  };
+
+  const selectedOrder = selectedOrderId
+    ? orders.find((order) => order._id === selectedOrderId) ?? null
+    : null;
+
   return (
     <DashboardShell
       role="buyer"
       title="My Purchases"
-      subtitle="View order details, payment receipts, and download your digital files."
+      subtitle="View order details, payment receipts, download your digital files, and review purchased assets."
     >
       {loading ? (
         <PageLoader label="Loading purchase history..." />
@@ -79,25 +124,58 @@ export default function BuyerPurchasesPage() {
                       {formatDate(order.createdAt)}
                     </td>
                     <td className="px-5 py-4">
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {order.items.map((item) => (
-                          <div key={item.productId} className="flex items-center gap-2">
-                            <span className="font-medium text-slate-900">{item.title}</span>
+                          <div
+                            key={item.productId}
+                            className="flex flex-wrap items-center gap-2"
+                          >
+                            <Link
+                              href={`/products/${item.productId}`}
+                              className="font-medium text-slate-900 hover:text-indigo-600"
+                            >
+                              {item.title}
+                            </Link>
                             {order.paymentStatus === "paid" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleDownload(
-                                    order._id,
-                                    item.productId,
-                                    item.title
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                              >
-                                <Download className="h-3 w-3" />
-                                Download
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDownload(
+                                      order._id,
+                                      item.productId,
+                                      item.title
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  Download
+                                </button>
+                                {item.canReview && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openReviewModal(item)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                                  >
+                                    <Star className="h-3 w-3" />
+                                    Write Review
+                                  </button>
+                                )}
+                                {item.canEditReview && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openReviewModal(item)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-stone-100"
+                                  >
+                                    <Edit3 className="h-3 w-3" />
+                                    Edit Review
+                                  </button>
+                                )}
+                                {item.existingReview?.isRemoved && (
+                                  <Badge variant="rose">Review Removed</Badge>
+                                )}
+                              </>
                             )}
                           </div>
                         ))}
@@ -134,7 +212,7 @@ export default function BuyerPurchasesPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setSelectedOrder(order)}
+                        onClick={() => setSelectedOrderId(order._id)}
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Details
@@ -149,7 +227,7 @@ export default function BuyerPurchasesPage() {
       )}
 
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/50 p-4">
           <Card className="w-full max-w-xl p-6">
             <div className="flex items-center justify-between border-b border-stone-200 pb-4">
               <div>
@@ -162,7 +240,7 @@ export default function BuyerPurchasesPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
+                onClick={() => setSelectedOrderId(null)}
                 className="rounded-lg p-1.5 text-slate-500 hover:bg-stone-100"
               >
                 <X className="h-5 w-5" />
@@ -171,7 +249,7 @@ export default function BuyerPurchasesPage() {
 
             <div className="mt-4 space-y-3 text-sm">
               {typeof selectedOrder.paymentId === "object" && selectedOrder.paymentId && (
-                <div className="rounded-xl bg-stone-50 p-3.5 text-xs space-y-1">
+                <div className="space-y-1 rounded-xl bg-stone-50 p-3.5 text-xs">
                   <p>
                     <span className="font-semibold">Transaction ID:</span>{" "}
                     {(selectedOrder.paymentId as PaymentSummary).transactionId}
@@ -191,33 +269,63 @@ export default function BuyerPurchasesPage() {
                 {selectedOrder.items.map((item) => (
                   <div
                     key={item.productId}
-                    className="flex items-center justify-between rounded-xl border border-stone-200 p-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 p-3"
                   >
-                    <div>
-                      <p className="font-semibold text-slate-950">{item.title}</p>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/products/${item.productId}`}
+                        className="font-semibold text-slate-950 hover:text-indigo-600"
+                      >
+                        {item.title}
+                      </Link>
                       <p className="text-xs text-slate-500">
                         {item.fileType} • {item.fileSizeLabel}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mr-1 font-bold">
                         {formatCurrency(item.unitPrice)}
                       </span>
                       {selectedOrder.paymentStatus === "paid" && (
-                        <Button
-                          size="sm"
-                          variant="emerald"
-                          onClick={() =>
-                            void handleDownload(
-                              selectedOrder._id,
-                              item.productId,
-                              item.title
-                            )
-                          }
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          Download
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="emerald"
+                            onClick={() =>
+                              void handleDownload(
+                                selectedOrder._id,
+                                item.productId,
+                                item.title
+                              )
+                            }
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Download
+                          </Button>
+                          {item.canReview && (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => openReviewModal(item)}
+                            >
+                              <Star className="h-3.5 w-3.5" />
+                              Write Review
+                            </Button>
+                          )}
+                          {item.canEditReview && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openReviewModal(item)}
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Edit Review
+                            </Button>
+                          )}
+                          {item.existingReview?.isRemoved && (
+                            <Badge variant="rose">Review Removed</Badge>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -231,6 +339,16 @@ export default function BuyerPurchasesPage() {
             </div>
           </Card>
         </div>
+      )}
+
+      {reviewTarget && (
+        <ReviewComposerModal
+          productId={reviewTarget.productId}
+          productTitle={reviewTarget.productTitle}
+          existingReview={reviewTarget.existingReview}
+          onClose={() => setReviewTarget(null)}
+          onSuccess={reloadOrders}
+        />
       )}
     </DashboardShell>
   );

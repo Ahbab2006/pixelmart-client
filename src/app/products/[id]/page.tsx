@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Download,
+  Edit3,
   FileArchive,
   HardDrive,
   ShoppingBag,
@@ -16,18 +17,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PublicShell } from "@/components/layout/PublicShell";
+import { ReviewComposer } from "@/components/marketplace/ReviewComposer";
 import {
   Badge,
   Button,
   Card,
   PageLoader,
-  Textarea,
 } from "@/components/ui/primitives";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { apiFetch, ApiError } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import type { Product, Review } from "@/types";
+import type { BuyerReviewSummary, Product, Review } from "@/types";
 
 interface ProductDetailsResponse {
   success: boolean;
@@ -47,6 +48,8 @@ interface ProductDetailsResponse {
       paidOrderId: string | null;
       hasReviewed: boolean;
       canReview: boolean;
+      canEditReview?: boolean;
+      existingReview?: BuyerReviewSummary | null;
     };
   };
 }
@@ -61,10 +64,7 @@ export default function ProductDetailsPage() {
   const [activeImage, setActiveImage] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [submittingReview, setSubmittingReview] = useState(false);
+  const [editingReview, setEditingReview] = useState(false);
 
   const productId = params?.id;
 
@@ -119,30 +119,6 @@ export default function ProductDetailsPage() {
       return;
     }
     addItem(details.product);
-  };
-
-  const handleReviewSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!details) return;
-    setSubmittingReview(true);
-    try {
-      await apiFetch("/api/reviews", {
-        method: "POST",
-        requireAuth: true,
-        body: JSON.stringify({
-          productId: details.product._id,
-          rating,
-          comment,
-        }),
-      });
-      toast.success("Thank you! Your review has been published.");
-      setComment("");
-      await loadProduct();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to submit review.");
-    } finally {
-      setSubmittingReview(false);
-    }
   };
 
   if (loading) {
@@ -252,7 +228,8 @@ export default function ProductDetailsPage() {
             </Card>
 
             {/* Verified Reviews */}
-            <Card className="p-6 sm:p-8">
+            <section id="reviews">
+              <Card className="p-6 sm:p-8">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-slate-950">
@@ -269,47 +246,49 @@ export default function ProductDetailsPage() {
               </div>
 
               {viewerContext.canReview && (
-                <form
-                  onSubmit={handleReviewSubmit}
-                  className="mt-6 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5"
-                >
-                  <h3 className="text-sm font-bold text-slate-950">Write Your Review</h3>
-                  <div className="mt-3 flex items-center gap-2">
-                    <span className="text-xs font-semibold text-slate-700">Rating:</span>
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
+                <ReviewComposer
+                  productId={product._id}
+                  onSuccess={loadProduct}
+                  className="mt-6"
+                />
+              )}
+
+              {viewerContext.canEditReview && viewerContext.existingReview && (
+                <div className="mt-6">
+                  {editingReview ? (
+                    <ReviewComposer
+                      key={viewerContext.existingReview._id}
+                      productId={product._id}
+                      existingReview={viewerContext.existingReview}
+                      onSuccess={async () => {
+                        setEditingReview(false);
+                        await loadProduct();
+                      }}
+                      onCancel={() => setEditingReview(false)}
+                    />
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 px-4 py-3 text-sm">
+                      <span className="font-medium text-slate-700">
+                        You have already reviewed this product.
+                      </span>
+                      <Button
                         type="button"
-                        onClick={() => setRating(star)}
-                        className="p-0.5"
-                        aria-label={`Rate ${star} stars`}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditingReview(true)}
                       >
-                        <Star
-                          className={`h-5 w-5 ${
-                            star <= rating
-                              ? "fill-amber-500 text-amber-500"
-                              : "text-stone-300"
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                  <Textarea
-                    className="mt-3"
-                    placeholder="Share your experience with this digital asset..."
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    required
-                  />
-                  <Button
-                    type="submit"
-                    loading={submittingReview}
-                    size="sm"
-                    className="mt-3"
-                  >
-                    Submit Review
-                  </Button>
-                </form>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Edit Review
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {viewerContext.existingReview?.isRemoved && (
+                <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+                  Your review for this product was removed by moderation.
+                </div>
               )}
 
               <div className="mt-6 space-y-4">
@@ -349,7 +328,8 @@ export default function ProductDetailsPage() {
                   ))
                 )}
               </div>
-            </Card>
+              </Card>
+            </section>
           </div>
 
           {/* Purchase & Metadata Sidebar */}
