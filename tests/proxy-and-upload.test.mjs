@@ -14,6 +14,11 @@ import {
   formatUploadFileSize,
   validateDigitalAssetFile,
 } from "../src/lib/upload-validation.ts";
+import {
+  DEFAULT_ADMIN_ORDERS_PAGE_SIZE,
+  MAX_ADMIN_ORDERS_PAGE_SIZE,
+  buildAdminOrdersQueryString,
+} from "../src/lib/pagination.ts";
 
 test("browser API URL builder resolves same-origin /api paths without direct backend URLs", () => {
   assert.equal(BROWSER_API_BASE_PATH, "/api");
@@ -92,5 +97,25 @@ test("upload validation enforces 4 MB limit, empty check, and permitted file typ
   assert.match(
     validateDigitalAssetFile({ name: "malware.exe", size: 1024 }) ?? "",
     /Unsupported file type/
+  );
+});
+
+test("buildAdminOrdersQueryString encodes filters, bounds page/limit, and omits defaults", () => {
+  assert.equal(
+    buildAdminOrdersQueryString({ search: "", status: "all", page: 1, limit: 10 }),
+    `page=1&limit=${DEFAULT_ADMIN_ORDERS_PAGE_SIZE}`
+  );
+  assert.equal(
+    buildAdminOrdersQueryString({
+      search: " buyer@example.com ",
+      status: "paid",
+      page: 2,
+      limit: 5,
+    }),
+    "search=buyer%40example.com&status=paid&page=2&limit=5"
+  );
+  assert.equal(
+    buildAdminOrdersQueryString({ page: -4, limit: 999 }),
+    `page=1&limit=${MAX_ADMIN_ORDERS_PAGE_SIZE}`
   );
 });

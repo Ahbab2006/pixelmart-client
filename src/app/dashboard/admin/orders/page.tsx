@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, ShoppingBag, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, ShoppingBag, X } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import {
@@ -14,13 +14,26 @@ import {
   Select,
 } from "@/components/ui/primitives";
 import { apiFetch, ApiError } from "@/lib/api";
+import {
+  DEFAULT_ADMIN_ORDERS_PAGE_SIZE,
+  buildAdminOrdersQueryString,
+} from "@/lib/pagination";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import type { Order } from "@/types";
+import type { Order, PaginationMeta } from "@/types";
+
+interface AdminOrdersResponse {
+  success: boolean;
+  data: Order[];
+  pagination?: PaginationMeta;
+}
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_ADMIN_ORDERS_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Order | null>(null);
 
@@ -28,20 +41,33 @@ export default function AdminOrdersPage() {
     await Promise.resolve();
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
-      if (search.trim()) qs.set("search", search.trim());
-      if (statusFilter !== "all") qs.set("status", statusFilter);
-      const res = await apiFetch<{ success: boolean; data: Order[] }>(
-        `/api/admin/orders?${qs.toString()}`,
+      const qs = buildAdminOrdersQueryString({
+        search,
+        status: statusFilter,
+        page,
+        limit: pageSize,
+      });
+      const res = await apiFetch<AdminOrdersResponse>(
+        `/api/admin/orders?${qs}`,
         { requireAuth: true }
       );
       setOrders(res.data);
+      setPagination(
+        res.pagination ?? {
+          totalCount: res.data.length,
+          currentPage: page,
+          totalPages: 1,
+          pageSize,
+          hasNextPage: false,
+          hasPrevPage: page > 1,
+        }
+      );
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to load orders.");
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [search, statusFilter, page, pageSize]);
 
   useEffect(() => {
     void Promise.resolve().then(loadOrders);
@@ -53,24 +79,58 @@ export default function AdminOrdersPage() {
       title="Order Management"
       subtitle="Monitor marketplace orders. Payment status is strictly Stripe-verified."
     >
-      <div className="mb-6 flex flex-wrap gap-3">
-        <Input
-          placeholder="Search by Order ID or Buyer Email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-72"
-        />
-        <Select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="w-44"
-        >
-          <option value="all">All Statuses</option>
-          <option value="paid">Paid</option>
-          <option value="pending">Pending</option>
-          <option value="failed">Failed</option>
-          <option value="cancelled">Cancelled</option>
-        </Select>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-3">
+          <Input
+            placeholder="Search by Order ID or Buyer Email..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            className="w-72"
+          />
+          <Select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-44"
+          >
+            <option value="all">All Statuses</option>
+            <option value="paid">Paid</option>
+            <option value="pending">Pending</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-3 text-sm text-slate-600">
+          {pagination && (
+            <span>
+              Showing{" "}
+              <span className="font-semibold text-slate-950">{orders.length}</span> of{" "}
+              <span className="font-semibold text-slate-950">
+                {pagination.totalCount}
+              </span>{" "}
+              orders
+            </span>
+          )}
+          <Select
+            aria-label="Orders per page"
+            value={String(pageSize)}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value) || DEFAULT_ADMIN_ORDERS_PAGE_SIZE);
+              setPage(1);
+            }}
+            className="h-9 w-32"
+          >
+            <option value="5">5 / page</option>
+            <option value="10">10 / page</option>
+            <option value="20">20 / page</option>
+          </Select>
+        </div>
       </div>
 
       {loading ? (
@@ -143,6 +203,49 @@ export default function AdminOrdersPage() {
               </tbody>
             </table>
           </div>
+
+          {pagination && (
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-stone-200 bg-white px-5 py-3.5">
+              <p className="text-xs text-slate-600">
+                Page <span className="font-semibold text-slate-950">{pagination.currentPage}</span> of{" "}
+                <span className="font-semibold text-slate-950">{pagination.totalPages}</span> (
+                {pagination.pageSize} per page)
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!pagination.hasPrevPage}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Previous
+                </Button>
+                {Array.from({ length: pagination.totalPages }).map((_, idx) => {
+                  const p = idx + 1;
+                  return (
+                    <Button
+                      key={p}
+                      variant={p === pagination.currentPage ? "primary" : "outline"}
+                      size="sm"
+                      onClick={() => setPage(p)}
+                    >
+                      {p}
+                    </Button>
+                  );
+                })}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!pagination.hasNextPage}
+                  onClick={() => setPage((prev) => prev + 1)}
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
       )}
 
